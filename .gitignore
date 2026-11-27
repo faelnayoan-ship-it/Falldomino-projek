@@ -11,3 +11,8 @@ local.properties
 .gradle/
 .kotlin/
 app/build/
+!app/google-services.json
+!debug.keystore.base64
+!gradlew
+!gradle/wrapper/
+!gradle/wrapper/**
