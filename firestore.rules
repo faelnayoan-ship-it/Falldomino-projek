@@ -1,0 +1,479 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'neonj3193@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'username', 'role', 'plan', 'preferredModel',
+          'theme', 'ttsEnabled', 'webSearchEnabled', 'dailyUsedCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'username', 'photoUrl', 'role', 'plan',
+          'preferredModel', 'theme', 'ttsEnabled', 'ttsVoice', 'ttsSpeed',
+          'webSearchEnabled', 'dailyUsedCount', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40
+        && data.username.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000))
+        && data.role in ['user', 'admin', 'owner']
+        && data.plan in ['free', 'pro', 'ultra']
+        && data.preferredModel in ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon']
+        && data.theme in ['dark', 'light']
+        && data.ttsEnabled is bool
+        && (!('ttsVoice' in data) || data.ttsVoice in ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir', 'Zephyr'])
+        && (!('ttsSpeed' in data) || ((data.ttsSpeed is float || data.ttsSpeed is int) && data.ttsSpeed >= 0.5 && data.ttsSpeed <= 2.0))
+        && data.webSearchEnabled is bool
+        && data.dailyUsedCount is int && data.dailyUsedCount >= 0 && data.dailyUsedCount <= 100000
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudioSnapshot(data, userId) {
+      return data.keys().hasAll(['uid', 'type', 'title', 'summary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'type', 'title', 'summary', 'model', 'tags', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.type in ['3d_preset', 'image_prompt', 'voice_note', 'chat_note']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.summary is string && data.summary.size() <= 4000
+        && (!('model' in data) || (data.model is string && data.model.size() <= 64))
+        && (!('tags' in data) || (
+          data.tags is list && data.tags.size() <= 8
+          && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32))
+        ))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatThread(data, userId) {
+      return data.keys().hasAll(['uid', 'title', 'presetRole', 'model', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'title', 'presetRole', 'projectId', 'model', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.presetRole in ['general', 'architect', 'auditor', 'debugger']
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId, chatId) {
+      return data.keys().hasAll(['uid', 'chatId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'chatId', 'role', 'content', 'model', 'createdAt'])
+        && data.uid is string && data.uid == userId
+        && data.chatId is string && data.chatId == chatId
+        && data.role in ['user', 'model']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 120000
+        && (!('model' in data) || (data.model is string && data.model.size() <= 64))
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLuauProject(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'fileCount', 'symbolCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'description', 'fileCount', 'symbolCount', 'architectureSummary', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.fileCount is int && data.fileCount >= 0 && data.fileCount <= 500
+        && data.symbolCount is int && data.symbolCount >= 0 && data.symbolCount <= 10000
+        && (!('architectureSummary' in data) || (data.architectureSummary is string && data.architectureSummary.size() <= 12000))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidProjectFile(data, userId, projectId) {
+      return data.keys().hasAll(['uid', 'projectId', 'path', 'content', 'symbolsCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'projectId', 'path', 'content', 'symbolsCount', 'symbols', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.projectId is string && data.projectId == projectId
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 200
+        && data.content is string && data.content.size() <= 64000
+        && data.symbolsCount is int && data.symbolsCount >= 0 && data.symbolsCount <= 1000
+        && (!('symbols' in data) || (
+          data.symbols is list && data.symbols.size() <= 40
+          && (data.symbols.size() == 0 || (data.symbols[0] is string && data.symbols[0].size() <= 80))
+        ))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCodeRepository(data) {
+      return data.keys().hasAll(['ownerUid', 'ownerUsername', 'name', 'slug', 'category', 'visibility', 'starsCount', 'forksCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'ownerUsername', 'name', 'slug', 'description', 'category', 'visibility', 'shareToken', 'starsCount', 'forksCount', 'createdAt', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUsername is string && data.ownerUsername.size() >= 2 && data.ownerUsername.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.category in ['Systems', 'UI', 'DataStore', 'Combat', 'Economy']
+        && data.visibility in ['public', 'private']
+        && (!('shareToken' in data) || (data.shareToken is string && data.shareToken.size() <= 64))
+        && data.starsCount is int && data.starsCount >= 0 && data.starsCount <= 1000000
+        && data.forksCount is int && data.forksCount >= 0 && data.forksCount <= 1000000
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRepoFile(data, repoId) {
+      return data.keys().hasAll(['ownerUid', 'visibility', 'repoId', 'path', 'content', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'visibility', 'repoId', 'path', 'content', 'version', 'createdAt', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.visibility in ['public', 'private']
+        && data.repoId is string && data.repoId == repoId
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 200
+        && data.content is string && data.content.size() <= 64000
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRepoFileVersion(data, repoId, fileId) {
+      return data.keys().hasAll(['ownerUid', 'visibility', 'repoId', 'fileId', 'path', 'content', 'version', 'commitMessage', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'visibility', 'repoId', 'fileId', 'path', 'content', 'version', 'commitMessage', 'createdAt'])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.visibility in ['public', 'private']
+        && data.repoId is string && data.repoId == repoId
+        && data.fileId is string && data.fileId == fileId
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 200
+        && data.content is string && data.content.size() <= 64000
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.commitMessage is string && data.commitMessage.size() >= 1 && data.commitMessage.size() <= 200
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidBillingRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'targetPlan', 'paymentMethod', 'amountIdr', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'targetPlan', 'paymentMethod', 'amountIdr', 'referenceNote', 'status', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.targetPlan in ['pro', 'ultra']
+        && data.paymentMethod in ['DANA', 'GoPay']
+        && data.amountIdr is int && data.amountIdr >= 1000 && data.amountIdr <= 50000000
+        && (!('referenceNote' in data) || (data.referenceNote is string && data.referenceNote.size() <= 300))
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['maintenanceMode', 'danaNumber', 'gopayNumber', 'proPriceIdr', 'ultraPriceIdr', 'updatedAt'])
+        && data.keys().hasOnly(['announcementBanner', 'maintenanceMode', 'danaNumber', 'gopayNumber', 'proPriceIdr', 'ultraPriceIdr', 'updatedAt'])
+        && (!('announcementBanner' in data) || (data.announcementBanner is string && data.announcementBanner.size() <= 400))
+        && data.maintenanceMode is bool
+        && data.danaNumber is string && data.danaNumber.size() <= 40
+        && data.gopayNumber is string && data.gopayNumber.size() <= 40
+        && data.proPriceIdr is int && data.proPriceIdr >= 0 && data.proPriceIdr <= 50000000
+        && data.ultraPriceIdr is int && data.ultraPriceIdr >= 0 && data.ultraPriceIdr <= 50000000
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isBootstrappedAdmin());
+      allow list, write: if false;
+    }
+
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if false;
+      allow create, update, delete: if isValidId(configId) && isAdmin() && (request.method == 'delete' || isValidAppConfig(incoming()));
+    }
+
+    match /billingRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && isValidBillingRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending';
+
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidBillingRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == request.auth.uid
+        && (isBootstrappedAdmin() || (incoming().role == 'user' && incoming().plan == 'free' && incoming().dailyUsedCount == 0));
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().plan == existing().plan
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'username', 'photoUrl', 'preferredModel',
+              'theme', 'ttsEnabled', 'ttsVoice', 'ttsSpeed', 'webSearchEnabled',
+              'dailyUsedCount', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'role', 'plan', 'dailyUsedCount', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /studioSnapshots/{snapshotId} {
+        allow get: if isValidId(userId) && isValidId(snapshotId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(snapshotId)
+          && isOwner(userId)
+          && isValidStudioSnapshot(incoming(), userId);
+
+        allow update: if isValidId(userId)
+          && isValidId(snapshotId)
+          && isOwner(userId)
+          && isValidStudioSnapshot(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'title', 'summary', 'model', 'tags', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(snapshotId) && isOwner(userId);
+      }
+
+      match /chats/{chatId} {
+        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(chatId)
+          && isOwner(userId)
+          && isValidChatThread(incoming(), userId);
+
+        allow update: if isValidId(userId)
+          && isValidId(chatId)
+          && isOwner(userId)
+          && isValidChatThread(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'presetRole', 'projectId', 'model', 'messageCount', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(chatId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId);
+
+          allow create: if isValidId(userId)
+            && isValidId(chatId)
+            && isValidId(messageId)
+            && isOwner(userId)
+            && isValidChatMessage(incoming(), userId, chatId)
+            && exists(/databases/$(database)/documents/users/$(userId)/chats/$(chatId));
+
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(chatId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidLuauProject(incoming(), userId);
+
+        allow update: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidLuauProject(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'fileCount', 'symbolCount', 'architectureSummary', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+
+        match /files/{fileId} {
+          allow get: if isValidId(userId) && isValidId(projectId) && isValidId(fileId) && isOwner(userId);
+          allow list: if isOwner(userId);
+
+          allow create: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(fileId)
+            && isOwner(userId)
+            && isValidProjectFile(incoming(), userId, projectId)
+            && exists(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+
+          allow update: if isValidId(userId)
+            && isValidId(projectId)
+            && isValidId(fileId)
+            && isOwner(userId)
+            && isValidProjectFile(incoming(), userId, projectId)
+            && incoming().uid == existing().uid
+            && incoming().projectId == existing().projectId
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'path', 'content', 'symbolsCount', 'symbols', 'updatedAt'
+            ]);
+
+          allow delete: if isValidId(userId) && isValidId(projectId) && isValidId(fileId) && isOwner(userId);
+        }
+      }
+    }
+
+    match /repositories/{repoId} {
+      allow get: if isValidId(repoId) && isSignedIn() && (
+        existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isBootstrappedAdmin()
+      );
+
+      allow create: if isValidId(repoId)
+        && isSignedIn()
+        && isValidCodeRepository(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().starsCount == 0
+        && incoming().forksCount == 0;
+
+      allow update: if isValidId(repoId)
+        && isSignedIn()
+        && isValidCodeRepository(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'slug', 'description', 'category', 'visibility', 'shareToken', 'forksCount', 'updatedAt'
+            ]))
+          || (existing().visibility == 'public'
+            && incoming().starsCount == existing().starsCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['starsCount', 'updatedAt']))
+          || (existing().visibility == 'public'
+            && incoming().forksCount == existing().forksCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['forksCount', 'updatedAt']))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(repoId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      );
+
+      match /files/{fileId} {
+        allow get: if isValidId(repoId) && isValidId(fileId) && isSignedIn() && (
+          existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isBootstrappedAdmin()
+        );
+
+        allow create: if isValidId(repoId)
+          && isValidId(fileId)
+          && isSignedIn()
+          && isValidRepoFile(incoming(), repoId)
+          && incoming().ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/repositories/$(repoId))
+          && get(/databases/$(database)/documents/repositories/$(repoId)).data.ownerUid == request.auth.uid;
+
+        allow update: if isValidId(repoId)
+          && isValidId(fileId)
+          && isSignedIn()
+          && isValidRepoFile(incoming(), repoId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().repoId == existing().repoId
+          && incoming().createdAt == existing().createdAt
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'visibility', 'path', 'content', 'version', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(repoId) && isValidId(fileId) && isSignedIn() && (
+          existing().ownerUid == request.auth.uid || isAdmin()
+        );
+
+        match /versions/{versionId} {
+          allow get: if isValidId(repoId) && isValidId(fileId) && isValidId(versionId) && isSignedIn() && (
+            existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isAdmin()
+          );
+          allow list: if isSignedIn() && (
+            existing().visibility == 'public' || existing().ownerUid == request.auth.uid || isBootstrappedAdmin()
+          );
+
+          allow create: if isValidId(repoId)
+            && isValidId(fileId)
+            && isValidId(versionId)
+            && isSignedIn()
+            && isValidRepoFileVersion(incoming(), repoId, fileId)
+            && incoming().ownerUid == request.auth.uid
+            && exists(/databases/$(database)/documents/repositories/$(repoId)/files/$(fileId))
+            && get(/databases/$(database)/documents/repositories/$(repoId)/files/$(fileId)).data.ownerUid == request.auth.uid;
+
+          allow update: if false;
+          allow delete: if isValidId(repoId) && isValidId(fileId) && isValidId(versionId) && isSignedIn() && (
+            existing().ownerUid == request.auth.uid || isAdmin()
+          );
+        }
+      }
+    }
+  }
+}

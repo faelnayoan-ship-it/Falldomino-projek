@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexCode Studio — Download APK Android</title>
+  <style>
+    :root {
+      --bg: #0b0e17;
+      --surface: #141928;
+      --surface-2: #1b2236;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f3f6ff;
+      --muted: #9aa5c4;
+      --primary: #5b7cfa;
+      --primary-hover: #4c6ef5;
+      --accent: #22d3ee;
+      --success: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #17203d 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--success);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .meta-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .meta-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meta-value {
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #4361ee);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .section {
+      margin-top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .section h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+    ul, ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    li + li { margin-top: 8px; }
+    strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <div class="badge">Build APK Otomatis Siap Diunduh</div>
+      <h1>NexCode Studio</h1>
+      <p class="subtitle">
+        Aplikasi Android asisten coding Roblox Luau dengan AI, preview GUI, generator script siap unduh, editor kode, Image Studio, dan 3D Viewport.
+      </p>
+
+      <div class="meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">Ukuran APK</div>
+          <div class="meta-value">__APK_SIZE__</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Tanggal Build</div>
+          <div class="meta-value">__BUILD_DATE__</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Versi Commit</div>
+          <div class="meta-value"><code>__COMMIT_SHA__</code></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn btn-primary" href="./NexCode-Studio.apk" download="NexCode-Studio.apk">
+          Download NexCode-Studio.apk
+        </a>
+        <a class="btn btn-secondary" href="__REPO_URL__/releases/tag/latest" target="_blank" rel="noopener noreferrer">
+          Buka Halaman GitHub Releases
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Cara Install di HP Android</h2>
+      <ol>
+        <li>Ketuk tombol <strong>Download NexCode-Studio.apk</strong> di atas.</li>
+        <li>Setelah selesai, buka file APK dari notifikasi download atau aplikasi File Manager.</li>
+        <li>Jika muncul permintaan izin, aktifkan <strong>Izinkan dari sumber ini</strong> untuk browser kamu lalu tekan <strong>Install</strong>.</li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <h2>Fitur Utama</h2>
+      <ul>
+        <li><strong>AI Roblox Luau + Anti-Putus:</strong> Perencanaan terstruktur, thinking mode, dan kelanjutan otomatis saat script panjang.</li>
+        <li><strong>Export Script &amp; ZIP:</strong> Script panjang otomatis dibuat menjadi file <code>.luau</code> / <code>.zip</code> dengan preview di Code Editor.</li>
+        <li><strong>Preview Visual GUI:</strong> Gambaran tampilan GUI Roblox langsung di chat beserta tombol konsep ke Image Studio.</li>
+        <li><strong>Suara Gemini TTS Indonesia:</strong> Pilihan suara Kore, Puck, Charon, Aoede, Fenrir, dan Zephyr dengan pengatur kecepatan.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

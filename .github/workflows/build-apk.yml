@@ -1,0 +1,122 @@
+name: Build Android APK & Web Download Page
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-and-apk
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Decode debug keystore
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          fi
+          ls -lh debug.keystore
+
+      - name: Ensure Android SDK licenses accepted
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexCode-Studio-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk NexCode-Studio.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest NexCode-Studio.apk --clobber
+          else
+            gh release create latest NexCode-Studio.apk \
+              --target "${{ github.sha }}" \
+              --title "NexCode Studio Latest APK" \
+              --notes "Automated debug APK build from GitHub Actions." \
+              --prerelease
+          fi
+
+      - name: Prepare Web Download Page
+        run: |
+          mkdir -p _site
+          cp app/build/outputs/apk/debug/app-debug.apk _site/NexCode-Studio.apk
+          APK_SIZE=$(du -h _site/NexCode-Studio.apk | cut -f1)
+          BUILD_DATE=$(date -u +"%Y-%m-%d %H:%M UTC")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+          sed -e "s|__APK_SIZE__|${APK_SIZE}|g" \
+              -e "s|__BUILD_DATE__|${BUILD_DATE}|g" \
+              -e "s|__COMMIT_SHA__|${SHORT_SHA}|g" \
+              -e "s|__REPO_URL__|${REPO_URL}|g" \
+              .github/pages/index.html > _site/index.html
+
+      - name: Upload GitHub Pages Artifact
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy-pages:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check if GitHub Pages is enabled
+        id: pages_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages belum diaktifkan. Aktifkan di Settings -> Pages -> Source: GitHub Actions."
+          fi
+
+      - name: Setup Pages
+        if: steps.pages_check.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+
+      - name: Deploy to GitHub Pages
+        if: steps.pages_check.outputs.enabled == 'true'
+        continue-on-error: true
+        id: deployment
+        uses: actions/deploy-pages@v4

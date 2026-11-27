@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated NexCode Studio developer profile, quota, role, plan, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin", "owner"] },
+        "plan": { "type": "string", "enum": ["free", "pro", "ultra"] },
+        "preferredModel": {
+          "type": "string",
+          "enum": ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-argon"]
+        },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "ttsEnabled": { "type": "boolean" },
+        "ttsVoice": {
+          "type": "string",
+          "enum": ["Kore", "Puck", "Charon", "Aoede", "Fenrir", "Zephyr"]
+        },
+        "ttsSpeed": { "type": "number" },
+        "webSearchEnabled": { "type": "boolean" },
+        "dailyUsedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "username", "role", "plan", "preferredModel", "theme", "ttsEnabled", "webSearchEnabled", "dailyUsedCount", "createdAt", "updatedAt"]
+    },
+    "StudioSnapshot": {
+      "title": "StudioSnapshot",
+      "description": "Persisted studio records (3D presets, image prompts, voice live transcripts, chat notes).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "type": { "type": "string", "enum": ["3d_preset", "image_prompt", "voice_note", "chat_note"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "model": { "type": "string" },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "summary", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "User AI chat thread metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "title": { "type": "string" },
+        "presetRole": { "type": "string", "enum": ["general", "architect", "auditor", "debugger"] },
+        "projectId": { "type": "string" },
+        "model": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "presetRole", "model", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message within a user chat thread.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "chatId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "content": { "type": "string" },
+        "model": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "chatId", "role", "content", "createdAt"]
+    },
+    "LuauProject": {
+      "title": "LuauProject",
+      "description": "RAG workspace project containing Roblox Luau scripts and architecture notes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "fileCount": { "type": "integer" },
+        "symbolCount": { "type": "integer" },
+        "architectureSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "fileCount", "symbolCount", "createdAt", "updatedAt"]
+    },
+    "ProjectFile": {
+      "title": "ProjectFile",
+      "description": "Indexed Luau/text script file belonging to a RAG project.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "projectId": { "type": "string" },
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "symbolsCount": { "type": "integer" },
+        "symbols": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "projectId", "path", "content", "symbolsCount", "createdAt", "updatedAt"]
+    },
+    "CodeRepository": {
+      "title": "CodeRepository",
+      "description": "Script Vault repository (private or public for Explore & Shared).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["Systems", "UI", "DataStore", "Combat", "Economy"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "shareToken": { "type": "string" },
+        "starsCount": { "type": "integer" },
+        "forksCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerUsername", "name", "slug", "category", "visibility", "starsCount", "forksCount", "createdAt", "updatedAt"]
+    },
+    "RepoFile": {
+      "title": "RepoFile",
+      "description": "File stored inside a Script Vault repository.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "repoId": { "type": "string" },
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "visibility", "repoId", "path", "content", "version", "createdAt", "updatedAt"]
+    },
+    "RepoFileVersion": {
+      "title": "RepoFileVersion",
+      "description": "Saved revision snapshot for a Script Vault file.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "repoId": { "type": "string" },
+        "fileId": { "type": "string" },
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "version": { "type": "integer" },
+        "commitMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "visibility", "repoId", "fileId", "path", "content", "version", "commitMessage", "createdAt"]
+    },
+    "BillingRequest": {
+      "title": "BillingRequest",
+      "description": "Manual plan upgrade submission (DANA/GoPay) awaiting admin verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "targetPlan": { "type": "string", "enum": ["pro", "ultra"] },
+        "paymentMethod": { "type": "string", "enum": ["DANA", "GoPay"] },
+        "amountIdr": { "type": "integer" },
+        "referenceNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "targetPlan", "paymentMethod", "amountIdr", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global platform configuration managed by owner/admin.",
+      "type": "object",
+      "properties": {
+        "announcementBanner": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "danaNumber": { "type": "string" },
+        "gopayNumber": { "type": "string" },
+        "proPriceIdr": { "type": "integer" },
+        "ultraPriceIdr": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["maintenanceMode", "danaNumber", "gopayNumber", "proPriceIdr", "ultraPriceIdr", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and preferences document owned by userId."
+    },
+    "/users/{userId}/studioSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/StudioSnapshot" },
+      "description": "User-owned persisted studio snapshots."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "User-owned AI chat threads."
+    },
+    "/users/{userId}/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's chat thread."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/LuauProject" },
+      "description": "User-owned RAG Luau projects."
+    },
+    "/users/{userId}/projects/{projectId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/ProjectFile" },
+      "description": "Luau scripts indexed inside a user's RAG project."
+    },
+    "/repositories/{repoId}": {
+      "schema": { "$ref": "#/entities/CodeRepository" },
+      "description": "Script Vault repositories (private to owner or public for Explore)."
+    },
+    "/repositories/{repoId}/files/{fileId}": {
+      "schema": { "$ref": "#/entities/RepoFile" },
+      "description": "Files stored inside Script Vault repositories."
+    },
+    "/repositories/{repoId}/files/{fileId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/RepoFileVersion" },
+      "description": "Version snapshots for Script Vault files."
+    },
+    "/billingRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/BillingRequest" },
+      "description": "Plan upgrade billing requests reviewed by admin."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global NexCode Studio configuration and payment details."
+    }
+  }
+}
