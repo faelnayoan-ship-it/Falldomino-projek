@@ -410,6 +410,11 @@ class WorkspaceViewModel(
                 }
 
                 val historySnapshot = activeMessages.value
+                val currentThread = (chatsState.value as? UiState.Success)
+                    ?.data
+                    ?.firstOrNull { it.id == chatId }
+                val existingSummary = currentThread?.topicSummary
+
                 container.chatRepo.appendMessage(chatId, "user", cleanPrompt, modelName).getOrThrow()
 
                 val ragFiles = if (projectId != null && projectId == _selectedProjectId.value) {
@@ -422,6 +427,7 @@ class WorkspaceViewModel(
                     modelName = modelName,
                     presetRole = presetRole,
                     history = historySnapshot,
+                    topicSummary = existingSummary,
                     userPrompt = cleanPrompt,
                     ragContext = ragContext.ifBlank { null },
                     attachedImage = attachedBitmap
@@ -433,6 +439,15 @@ class WorkspaceViewModel(
                 if (finalReply.isNotBlank()) {
                     container.chatRepo.appendMessage(chatId, "model", finalReply, modelName)
                     container.chatRepo.incrementDailyUsage()
+                    val activeChatIdForSummary = chatId
+                    viewModelScope.launch {
+                        val updatedSummary = container.aiRepo.updateTopicSummary(
+                            previousSummary = existingSummary,
+                            userPrompt = cleanPrompt,
+                            modelReply = finalReply
+                        )
+                        container.chatRepo.updateChatTopicSummary(activeChatIdForSummary, updatedSummary)
+                    }
                 } else {
                     _chatError.value = "Gemini returned an empty response."
                 }

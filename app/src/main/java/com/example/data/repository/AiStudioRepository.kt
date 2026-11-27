@@ -14,6 +14,7 @@ import com.google.firebase.ai.type.ImageSize
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.SpeechConfig
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.Voice
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -26,21 +27,34 @@ import kotlinx.coroutines.withTimeout
 
 private const val TAG = "AiStudioRepository"
 private const val MAX_AUTO_CONTINUATIONS = 4
+private const val FULL_HISTORY_MAX_MESSAGES = 40
+private const val FULL_HISTORY_MAX_CHARS = 45_000
+private const val RECENT_VERBATIM_COUNT = 24
 
 class AiStudioRepository {
 
     private fun isCodingOrDebugRequest(presetRole: String, prompt: String): Boolean {
-        if (presetRole in listOf("general", "architect", "auditor", "debugger")) return true
+        if (presetRole in listOf("architect", "auditor", "debugger")) return true
         val lower = prompt.lowercase()
-        return listOf("script", "luau", "lua", "bug", "error", "fix", "gui", "ui", "datastore", "remoteevent")
-            .any { lower.contains(it) }
+        val codingKeywords = listOf(
+            "script", "luau", "lua", "code", "coding", "koding", "bug", "error", "fix",
+            "perbaiki", "gui", "screengui", "ui", "datastore", "remoteevent", "modulescript",
+            "localscript", "serverscript", "raycast", "tween", "function", "workspace",
+            "replicatedstorage", "game:getservice", "--!strict", "local ", "debug"
+        )
+        return codingKeywords.any { lower.contains(it) } ||
+            lower.contains("()") ||
+            lower.contains("::")
     }
 
     private fun buildTextModel(
         modelName: String,
         roleInstruction: String?,
+        topicSummary: String? = null,
+        earlyHistoryDigest: String? = null,
         enableThinking: Boolean,
-        thinkingBudgetTokens: Int = 8192
+        thinkingBudgetTokens: Int = 8192,
+        enableGoogleSearch: Boolean = false
     ) = Firebase.ai.generativeModel(
         modelName = modelName,
         generationConfig = generationConfig {
@@ -52,6 +66,7 @@ class AiStudioRepository {
                 }
             }
         },
+        tools = if (enableGoogleSearch) listOf(Tool.googleSearch()) else null,
         systemInstruction = content {
             text(
                 buildString {
@@ -60,24 +75,66 @@ class AiStudioRepository {
                         appendLine()
                         appendLine(roleInstruction)
                     }
+                    if (!topicSummary.isNullOrBlank()) {
+                        appendLine()
+                        appendLine("=== RINGKASAN TOPIK OBROLAN SEBELUMNYA (topicSummary) ===")
+                        appendLine(topicSummary.trim())
+                    }
+                    if (!earlyHistoryDigest.isNullOrBlank()) {
+                        appendLine()
+                        appendLine("=== RIWAYAT PESAN AWAL OBROLAN ===")
+                        appendLine(earlyHistoryDigest.trim())
+                    }
                 }
             )
         }
     )
 
+    private fun buildHistoryAndDigest(history: List<ChatMessage>): Pair<List<ChatMessage>, String?> {
+        if (history.isEmpty()) return emptyList<ChatMessage>() to null
+        val totalChars = history.sumOf { it.content.length }
+        if (history.size <= FULL_HISTORY_MAX_MESSAGES && totalChars <= FULL_HISTORY_MAX_CHARS) {
+            return history to null
+        }
+
+        val splitIndex = (history.size - RECENT_VERBATIM_COUNT).coerceAtLeast(0)
+        val earlyMessages = history.take(splitIndex)
+        val recentMessages = history.drop(splitIndex)
+
+        val digest = if (earlyMessages.isNotEmpty()) {
+            buildString {
+                earlyMessages.forEachIndexed { idx, msg ->
+                    val speaker = if (msg.role == "model") "AI" else "User"
+                    val compact = msg.content.replace(Regex("""\s+"""), " ").trim().take(260)
+                    appendLine("[#${idx + 1} $speaker]: $compact")
+                    if (length >= 12_000) return@buildString
+                }
+            }.trim().take(12_000)
+        } else null
+
+        return recentMessages to digest
+    }
+
     fun streamChatReply(
         modelName: String,
         presetRole: String,
         history: List<ChatMessage>,
+        topicSummary: String? = null,
         userPrompt: String,
         ragContext: String?,
         attachedImage: Bitmap?
     ): Flow<String> = flow {
         val roleInstruction = LuauAnalyzer.CHAT_ROLE_INSTRUCTIONS[presetRole]
-        val useThinking = isCodingOrDebugRequest(presetRole, userPrompt)
-        val budget = if (modelName == "gemini-3.5-flash-lite") 4096 else 8192
+        val isCoding = isCodingOrDebugRequest(presetRole, userPrompt)
+        val budget = when {
+            isCoding && modelName == "gemini-3.5-flash-lite" -> 4096
+            isCoding -> 8192
+            modelName == "gemini-3.5-flash-lite" -> 1024
+            else -> 2048
+        }
 
-        val sdkHistory = history.takeLast(14).map { msg ->
+        val (verbatimHistory, earlyDigest) = buildHistoryAndDigest(history)
+        val sdkHistory = verbatimHistory.map { msg ->
             content(if (msg.role == "model") "model" else "user") {
                 text(msg.content)
             }
@@ -100,12 +157,15 @@ class AiStudioRepository {
 
         val accumulated = StringBuilder()
 
-        suspend fun runStreamWithModel(thinkingEnabled: Boolean) {
+        suspend fun runStreamWithModel(thinkingEnabled: Boolean, googleSearchEnabled: Boolean) {
             val model = buildTextModel(
                 modelName = modelName,
                 roleInstruction = roleInstruction,
+                topicSummary = topicSummary,
+                earlyHistoryDigest = earlyDigest,
                 enableThinking = thinkingEnabled,
-                thinkingBudgetTokens = budget
+                thinkingBudgetTokens = budget,
+                enableGoogleSearch = googleSearchEnabled
             )
             val chat = model.startChat(history = sdkHistory)
 
@@ -141,17 +201,74 @@ class AiStudioRepository {
         }
 
         try {
-            runStreamWithModel(useThinking)
+            runStreamWithModel(thinkingEnabled = true, googleSearchEnabled = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (firstErr: Exception) {
+            if (accumulated.isNotEmpty()) throw firstErr
+            Log.w(TAG, "Retrying chat without thinkingBudget (keep Google Search): ${firstErr.message}")
+            try {
+                runStreamWithModel(thinkingEnabled = false, googleSearchEnabled = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (secondErr: Exception) {
+                if (accumulated.isNotEmpty()) throw secondErr
+                Log.w(TAG, "Retrying chat without Google Search grounding: ${secondErr.message}")
+                runStreamWithModel(thinkingEnabled = false, googleSearchEnabled = false)
+            }
+        }
+    }
+
+    suspend fun updateTopicSummary(
+        previousSummary: String?,
+        userPrompt: String,
+        modelReply: String
+    ): String {
+        val compactPrompt = userPrompt.replace(Regex("""\s+"""), " ").trim().take(500)
+        val compactReply = modelReply
+            .replace(Regex("""```[\s\S]*?```"""), " [kode/preview] ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(500)
+
+        val fallbackSummary = buildString {
+            if (!previousSummary.isNullOrBlank()) {
+                appendLine(previousSummary.trim().take(1200))
+            }
+            append("- User: $compactPrompt")
+            if (compactReply.isNotBlank()) {
+                append(" | AI: ${compactReply.take(220)}")
+            }
+        }.trim().take(2000)
+
+        return try {
+            val summarizer = Firebase.ai.generativeModel(
+                modelName = "gemini-3.5-flash-lite",
+                generationConfig = generationConfig {
+                    maxOutputTokens = 512
+                }
+            )
+            val prompt = buildString {
+                appendLine("Perbarui ringkasan topik obrolan berikut secara sangat singkat (maksimal 6 baris, bahasa Indonesia).")
+                appendLine("Simpan daftar topik yang pernah dibahas, topik aktif terbaru, dan arti singkatan/istilah yang sudah disepakati agar obrolan panjang tetap nyambung meski ganti topik.")
+                appendLine()
+                if (!previousSummary.isNullOrBlank()) {
+                    appendLine("Ringkasan sebelumnya:")
+                    appendLine(previousSummary.take(1500))
+                    appendLine()
+                }
+                appendLine("Pesan user terbaru: $compactPrompt")
+                appendLine("Jawaban AI terbaru: $compactReply")
+            }
+            val response = withTimeout(18_000L) {
+                summarizer.generateContent(prompt)
+            }
+            response.text?.trim()?.take(2000)?.ifBlank { fallbackSummary } ?: fallbackSummary
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // If thinkingConfig wasn't supported by a specific model variant and nothing streamed yet, retry cleanly
-            if (useThinking && accumulated.isEmpty()) {
-                Log.w(TAG, "Retrying without explicit thinkingBudget after error: ${e.message}")
-                runStreamWithModel(thinkingEnabled = false)
-            } else {
-                throw e
-            }
+            Log.w(TAG, "Fallback local topicSummary used: ${e.message}")
+            fallbackSummary
         }
     }
 

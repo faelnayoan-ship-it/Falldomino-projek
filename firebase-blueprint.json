@@ -53,6 +53,7 @@
       "properties": {
         "uid": { "type": "string" },
         "title": { "type": "string" },
+        "topicSummary": { "type": "string" },
         "presetRole": { "type": "string", "enum": ["general", "architect", "auditor", "debugger"] },
         "projectId": { "type": "string" },
         "model": { "type": "string" },

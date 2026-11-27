@@ -212,6 +212,32 @@ class WorkspaceChatRepo(
         }
     }
 
+    suspend fun updateChatTopicSummary(
+        chatId: String,
+        topicSummary: String
+    ): Result<Unit> {
+        val cleanSummary = topicSummary.trim().take(4000)
+        if (cleanSummary.isBlank()) return Result.success(Unit)
+        var path = "users/unauthenticated/chats/$chatId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid).collection("chats").document(chatId)
+            path = ref.path
+            ref.update(
+                mapOf(
+                    "topicSummary" to cleanSummary,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteChat(chatId: String): Result<Unit> {
         var path = "users/unauthenticated/chats/$chatId"
         return try {

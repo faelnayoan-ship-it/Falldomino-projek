@@ -152,6 +152,19 @@ test("User chats, messages, studioSnapshots, and RAG projects enforce owner isol
     })
   );
 
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("chats").doc("chat_1").update({
+      topicSummary: "Topik 1: Sistem combat Roblox. Topik aktif: Game VD (Violence District).",
+      updatedAt: pastDate(400),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("chats").doc("chat_1").update({
+      topicSummary: "x".repeat(4001),
+      updatedAt: pastDate(350),
+    })
+  );
+
   // Unfiltered user-scoped list succeeds cleanly even on empty/populated subcollection
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("studioSnapshots").orderBy("createdAt", "desc").get()

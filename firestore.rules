@@ -90,9 +90,10 @@ service cloud.firestore {
 
     function isValidChatThread(data, userId) {
       return data.keys().hasAll(['uid', 'title', 'presetRole', 'model', 'messageCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'title', 'presetRole', 'projectId', 'model', 'messageCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'title', 'topicSummary', 'presetRole', 'projectId', 'model', 'messageCount', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == userId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('topicSummary' in data) || (data.topicSummary is string && data.topicSummary.size() <= 4000))
         && data.presetRole in ['general', 'architect', 'auditor', 'debugger']
         && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
         && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
@@ -311,7 +312,7 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'presetRole', 'projectId', 'model', 'messageCount', 'updatedAt'
+            'title', 'topicSummary', 'presetRole', 'projectId', 'model', 'messageCount', 'updatedAt'
           ]);
 
         allow delete: if isValidId(userId) && isValidId(chatId) && isOwner(userId);

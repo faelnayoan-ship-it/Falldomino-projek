@@ -146,6 +146,7 @@ data class ChatThread(
     @DocumentId val id: String = "",
     val uid: String = "",
     val title: String = "New Luau Session",
+    val topicSummary: String? = null,
     val presetRole: String = "general",
     val projectId: String? = null,
     val model: String = AiModelOption.FLASH.modelId,
