@@ -9,4 +9,5 @@ coverage/
 !.env.example
 local.properties
 .gradle/
+.kotlin/
 app/build/
