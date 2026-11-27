@@ -8,6 +8,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
@@ -17,6 +18,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -123,9 +125,19 @@ class AuthRepository(
                 onAuthCancelled()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: GetCredentialException) {
+                Log.e("Auth", "Credential Manager Google Sign-In failed (${e.type})", e)
+                val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                    ?: e.localizedMessage
+                    ?: e.message
+                    ?: "Credential error"
+                onAuthError("Gagal login Google [${e::class.java.simpleName} | ${e.type}]: $detail")
+            } catch (e: FirebaseAuthException) {
+                Log.e("Auth", "Firebase Auth failed (${e.errorCode})", e)
+                onAuthError("Gagal login Firebase [${e.errorCode}]: ${e.localizedMessage ?: e.message ?: "Auth error"}")
             } catch (e: Exception) {
                 Log.e("Auth", "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "Sign in failed")
+                onAuthError("Gagal login [${e::class.java.simpleName}]: ${e.localizedMessage ?: e.message ?: "Sign in failed"}")
             }
         }
     }
